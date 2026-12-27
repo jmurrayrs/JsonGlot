@@ -1,0 +1,6 @@
+{
+  "UserNotFound": "User not found.",
+  "UserAlreadyExists": "User already exists.",
+  "InvalidPassword": "Invalid password.",
+  "InvalidEmail": "The email address {0} is invalid."
+}

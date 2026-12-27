@@ -1,0 +1,21 @@
+@baseUrl = http://localhost:5180
+
+### All messages in Portuguese
+GET {{baseUrl}}/
+Accept-Language: pt-BR
+
+### Missing user (HTTP 404)
+GET {{baseUrl}}/examples/user-not-found
+Accept-Language: en-US
+
+### Composite format string (HTTP 400)
+GET {{baseUrl}}/examples/invalid-email?email=teste
+Accept-Language: de-DE
+
+### Resource with a private setter (HTTP 404)
+GET {{baseUrl}}/examples/vehicle-not-found
+Accept-Language: es-ES
+
+### Unsupported language uses the first configured culture
+GET {{baseUrl}}/
+Accept-Language: ja-JP

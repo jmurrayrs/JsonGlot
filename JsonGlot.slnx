@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/JsonGlot.Api/JsonGlot.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/JsonGlot/JsonGlot.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/JsonGlot.Tests/JsonGlot.Tests.csproj" />
+  </Folder>
+</Solution>
