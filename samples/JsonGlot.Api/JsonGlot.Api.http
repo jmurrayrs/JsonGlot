@@ -1,6 +1,6 @@
 @baseUrl = http://localhost:5180
 
-### All messages in Portuguese
+### Users and vehicles in Portuguese
 GET {{baseUrl}}/
 Accept-Language: pt-BR
 
@@ -19,3 +19,11 @@ Accept-Language: es-ES
 ### Unsupported language uses the first configured culture
 GET {{baseUrl}}/
 Accept-Language: ja-JP
+
+### Three contracts sharing one directory (HTTP 200)
+GET {{baseUrl}}/examples/segmented-messages
+Accept-Language: pt-BR
+
+### Same contracts in English (HTTP 200)
+GET {{baseUrl}}/examples/segmented-messages
+Accept-Language: en-US

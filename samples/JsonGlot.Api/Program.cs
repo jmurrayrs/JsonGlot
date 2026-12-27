@@ -18,6 +18,8 @@ if (cultures is not { Length: > 0 })
 }
 
 builder.Services.AddJsonGlot<UserMessages>();
+builder.Services.AddJsonGlot<OrderMessages>();
+builder.Services.AddJsonGlot<PaymentMessages>();
 builder.Services.AddJsonGlot<VehicleErrors>(options =>
 {
     options.ResourcesPath = "Localization/Vehicles";
@@ -36,6 +38,15 @@ app.MapGet("/", (UserMessages users, VehicleErrors vehicles) => Results.Ok(new
     users.InvalidPassword,
     users.InvalidEmail,
     vehicles.VehicleNotFound
+}));
+
+app.MapGet("/examples/segmented-messages", (
+    UserMessages users, OrderMessages orders, PaymentMessages payments) => Results.Ok(new
+{
+    Culture = CultureInfo.CurrentUICulture.Name,
+    users.UserNotFound,
+    orders.OrderNotFound,
+    payments.PaymentRejected
 }));
 
 // These demo endpoints intentionally return errors. The code remains stable across languages.

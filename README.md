@@ -98,9 +98,71 @@ With `Accept-Language: en-US`, this example returns HTTP 404 with the following 
 
 The first culture in this middleware overload is the default. Applications with existing request localization settings can keep their own providers and culture selection. The library reads `CultureInfo.CurrentUICulture` when the concrete resource is first resolved in each scope.
 
-## More than one contract
+## Multiple message classes in one directory
 
-Register a different directory for each independent JSON schema. The loader scans only the top level of each directory.
+Keep users, orders and payments in separate contracts. Each class or record implements `ITranslateResource`. For example, add these two types alongside `UserMessages` from the quick start.
+
+```csharp
+using JsonGlot;
+
+public sealed record OrderMessages(string OrderNotFound, string OrderCancelled) : ITranslateResource;
+
+public sealed class PaymentMessages : ITranslateResource
+{
+    public string PaymentRejected { get; private set; } = string.Empty;
+    public string InsufficientFunds { get; private set; } = string.Empty;
+}
+```
+
+Register each type once before `builder.Build()`. All three registrations use the default `Localization` directory.
+
+```csharp
+builder.Services.AddJsonGlot<UserMessages>();
+builder.Services.AddJsonGlot<OrderMessages>();
+builder.Services.AddJsonGlot<PaymentMessages>();
+```
+
+Name each file `<TypeName>.<culture>.json`. Use the simple C# type name without its namespace. Each file contains exactly the properties of its own type. If you started with the quick start, rename the two user files and keep their contents.
+
+| Contract | Portuguese | English |
+| --- | --- | --- |
+| `UserMessages` | `UserMessages.pt-BR.json` | `UserMessages.en-US.json` |
+| `OrderMessages` | `OrderMessages.pt-BR.json` | `OrderMessages.en-US.json` |
+| `PaymentMessages` | `PaymentMessages.pt-BR.json` | `PaymentMessages.en-US.json` |
+
+For example, `Localization/OrderMessages.en-US.json` contains these two keys.
+
+```json
+{
+  "OrderNotFound": "Order not found.",
+  "OrderCancelled": "Order cancelled."
+}
+```
+
+Inject the concrete types together after `UseRequestLocalization`. The sample API exposes this endpoint.
+
+```csharp
+app.MapGet("/examples/segmented-messages", (
+    UserMessages users, OrderMessages orders, PaymentMessages payments) => Results.Ok(new
+{
+    Culture = CultureInfo.CurrentUICulture.Name,
+    users.UserNotFound,
+    orders.OrderNotFound,
+    payments.PaymentRejected
+}));
+```
+
+Import `System.Globalization` in `Program.cs` for `CultureInfo`.
+
+### How JsonGlot selects files
+
+- At startup, JsonGlot checks each type independently. If it finds at least one `OrderMessages.<culture>.json`, it uses only that pattern for `OrderMessages` in every culture. Filename matching is case-insensitive. JSON keys remain case-sensitive.
+- If the type has no named files, it can still use plain files such as `pt-BR.json`. A different type's named files do not change this choice.
+- A missing or invalid named file leaves every message for that type and culture empty. JsonGlot never fills gaps from a plain file or another language. Other types can use the same property names without sharing values.
+
+### Separate directories
+
+Set `ResourcesPath` to keep a contract in its own directory. This also separates types that have the same simple name in different namespaces. The same filename rules apply, and the loader scans only the top level of the selected directory.
 
 ```csharp
 using JsonGlot;
@@ -155,4 +217,33 @@ dotnet pack src/JsonGlot -c Release --no-build --output artifacts
 dotnet run --project samples/JsonGlot.Api -c Release --no-build
 ```
 
-The test project uses xUnit v3 and Microsoft.Testing.Platform. It also supports `dotnet test -c Release`. The sample exposes its endpoints on `http://localhost:5180` using the HTTP launch profile. The included `.http` file exercises four languages.
+The test project uses xUnit v3 and Microsoft.Testing.Platform. It also supports `dotnet test -c Release`.
+
+### Test the sample API
+
+Leave the sample running and run this command from the solution root in a second terminal.
+
+```sh
+dotnet run --file samples/TestSegmentedMessages.cs
+```
+
+The test calls `GET /examples/segmented-messages` with `pt-BR`, `en-US`, `es-ES` and `de-DE`. It checks the response culture and all three messages, and exits with an error on any mismatch. The default URL is `http://localhost:5180`. To use another port, append `-- http://localhost:5200` to the command.
+
+For a manual check, open `samples/JsonGlot.Api/JsonGlot.Api.http` or run the following request.
+
+```sh
+curl -H "Accept-Language: en-US" http://localhost:5180/examples/segmented-messages
+```
+
+The API returns HTTP 200 with this body.
+
+```json
+{
+  "culture": "en-US",
+  "userNotFound": "User not found.",
+  "orderNotFound": "Order not found.",
+  "paymentRejected": "Payment declined."
+}
+```
+
+To test isolation, remove `OrderCancelled` from `Localization/OrderMessages.en-US.json` in the sample and restart the API. Repeat the request. Only `orderNotFound` becomes empty. Restore the key and restart the API before rerunning the automated test.

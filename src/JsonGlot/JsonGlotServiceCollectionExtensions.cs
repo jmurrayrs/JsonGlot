@@ -13,6 +13,10 @@ public static class JsonGlotServiceCollectionExtensions
     /// Loads one resource type at host startup and resolves it in the current UI
     /// culture on the first request for that type within each service scope.
     /// </summary>
+    /// <remarks>
+    /// Register each type once. Use files such as UserMessages.en-US.json and
+    /// OrderMessages.en-US.json to keep multiple contracts in the same directory.
+    /// </remarks>
     /// <typeparam name="TResource">A concrete class or record implementing <see cref="ITranslateResource"/>.</typeparam>
     /// <param name="services">The application's service collection.</param>
     /// <param name="configure">An optional callback to select the resource directory.</param>

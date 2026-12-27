@@ -104,12 +104,77 @@ app.Run();
 
 Em um controller ou serviço com escopo de requisição, receba `CustomerErrors` no construtor. Para mensagens parametrizadas, use `string.Format(errors.InvalidEmail, email)`.
 
-### Mais de um contrato
+## Várias classes de mensagens na mesma pasta
 
-O exemplo usa `UserMessages` com `init` na pasta padrão e `VehicleErrors` com `private set` em uma subpasta. Cada pasta contém o conjunto de traduções de um contrato. A leitura ocorre apenas no nível imediato da pasta.
+A API de exemplo separa as mensagens de usuários, pedidos e pagamentos. Cada tipo implementa `ITranslateResource`. Registre os três antes de `builder.Build()`.
 
 ```csharp
 builder.Services.AddJsonGlot<UserMessages>();
+builder.Services.AddJsonGlot<OrderMessages>();
+builder.Services.AddJsonGlot<PaymentMessages>();
+```
+
+Na pasta `Localization`, use o padrão `<NomeDoTipo>.<cultura>.json`. O nome do tipo vem da classe ou do record, sem o namespace.
+
+| Contrato | Português | Inglês |
+| --- | --- | --- |
+| `UserMessages` | `UserMessages.pt-BR.json` | `UserMessages.en-US.json` |
+| `OrderMessages` | `OrderMessages.pt-BR.json` | `OrderMessages.en-US.json` |
+| `PaymentMessages` | `PaymentMessages.pt-BR.json` | `PaymentMessages.en-US.json` |
+
+Por exemplo, o contrato de pedidos pode ser um record posicional.
+
+```csharp
+using JsonGlot;
+
+public sealed record OrderMessages(string OrderNotFound, string OrderCancelled) : ITranslateResource;
+```
+
+O arquivo `Localization/OrderMessages.pt-BR.json` contém apenas as propriedades desse contrato.
+
+```json
+{
+  "OrderNotFound": "Pedido não encontrado.",
+  "OrderCancelled": "Pedido cancelado."
+}
+```
+
+Na inicialização, o JsonGlot escolhe a convenção por tipo. Se encontrar ao menos um arquivo `OrderMessages.<cultura>.json`, usa esse padrão para todas as culturas de `OrderMessages`. Se faltar uma tradução de pedidos ou o arquivo for inválido, o contrato fica vazio naquela cultura. Um arquivo genérico como `pt-BR.json` não preenche os campos ausentes.
+
+Quando um tipo não tem arquivos com seu nome, o formato simples `pt-BR.json` continua funcionando. O nome do arquivo aceita variações de maiúsculas e minúsculas. As chaves do JSON devem ter a grafia exata das propriedades.
+
+### Testar a separação das mensagens
+
+Com a API de exemplo em execução, abra outro terminal na raiz da solução. Execute o teste para conferir a cultura e as mensagens dos três contratos em português, inglês, espanhol e alemão.
+
+```sh
+dotnet run --file samples/TestSegmentedMessages.cs
+```
+
+O teste exibe `PASS` por idioma e termina com erro se algum valor divergir. Para usar outra porta, acrescente `-- http://localhost:5200` ao comando. Para testar manualmente, use as requisições no arquivo `JsonGlot.Api.http` ou execute o comando abaixo.
+
+```powershell
+curl.exe -H "Accept-Language: pt-BR" http://localhost:5180/examples/segmented-messages
+```
+
+A resposta esperada é HTTP 200.
+
+```json
+{
+  "culture": "pt-BR",
+  "userNotFound": "Usuário não encontrado.",
+  "orderNotFound": "Pedido não encontrado.",
+  "paymentRejected": "Pagamento recusado."
+}
+```
+
+Para testar o isolamento, remova `OrderCancelled` de `Localization/OrderMessages.pt-BR.json`, reinicie a API e repita a requisição. Apenas `orderNotFound` ficará vazio, pois o arquivo de pedidos inteiro foi rejeitado. Restaure a chave e reinicie a API antes de repetir o teste automatizado.
+
+### Usar uma pasta por contrato
+
+O exemplo também mantém `VehicleErrors` em `Localization/Vehicles`, com arquivos como `pt-BR.json`. Use pastas distintas se duas classes tiverem o mesmo nome em namespaces diferentes. As mesmas regras de nomes valem na pasta escolhida, e a leitura ocorre apenas no nível imediato.
+
+```csharp
 builder.Services.AddJsonGlot<VehicleErrors>(options =>
 {
     options.ResourcesPath = "Localization/Vehicles";
@@ -128,7 +193,7 @@ Em projetos com `Microsoft.NET.Sdk.Web`, este trecho do `.csproj` explicita a c�
 
 ## O que acontece quando um arquivo está errado
 
-Se você remover `InvalidEmail` de `Localization/en-US.json` e reiniciar o exemplo, o log indicará o arquivo rejeitado. Para `en-US`, todas as propriedades de `UserMessages` terão `string.Empty`. O texto de `VehicleErrors` em inglês e todas as outras culturas continuarão disponíveis.
+Se você remover `InvalidEmail` de `Localization/UserMessages.en-US.json` e reiniciar o exemplo, o log indicará o arquivo rejeitado. Para `en-US`, todas as propriedades de `UserMessages` terão `string.Empty`. Os demais contratos em inglês e todas as outras culturas continuarão disponíveis.
 
 | Situação | Comportamento |
 | --- | --- |

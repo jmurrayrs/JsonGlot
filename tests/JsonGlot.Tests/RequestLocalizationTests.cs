@@ -11,6 +11,27 @@ namespace JsonGlot.Tests;
 
 public sealed class RequestLocalizationTests
 {
+    [Fact]
+    public async Task SameDirectoryKeepsIdenticalKeysAndInvalidFilesIsolatedByTypeAndCulture()
+    {
+        using var files = new ResourceFiles();
+        files.Write("AccountTexts.pt-BR.json", Portuguese);
+        files.Write("AccountTexts.en-US.json", """{"Missing":"Incomplete"}""");
+        files.Write("FleetErrors.pt-BR.json", """{"Missing":"Veículo ausente."}""");
+        files.Write("FleetErrors.en-US.json", """{"Missing":"Vehicle missing."}""");
+        using var log = new WarningLog();
+        await using var app = await StartAppAsync(files, log, sharedDirectory: true);
+        using var client = app.GetTestClient();
+
+        Assert.Contains("AccountTexts.en-US.json", Assert.Single(log.Messages));
+        var portuguese = await GetMessagesAsync(client, "pt-BR");
+        var english = await GetMessagesAsync(client, "en-US");
+
+        Assert.Equal(new Response("pt-BR", "Não encontrado.", "Veículo ausente."), portuguese);
+        Assert.Equal(new Response("en-US", string.Empty, "Vehicle missing."), english);
+        Assert.Single(log.Messages);
+    }
+
     [Theory]
     [InlineData("pt-BR", "pt-BR", "Não encontrado.", "Veículo ausente.")]
     [InlineData("en-US", "en-US", "Not found.", "Vehicle missing.")]
@@ -114,7 +135,8 @@ public sealed class RequestLocalizationTests
         return files;
     }
 
-    private static async Task<WebApplication> StartAppAsync(ResourceFiles files, WarningLog? log = null)
+    private static async Task<WebApplication> StartAppAsync(
+        ResourceFiles files, WarningLog? log = null, bool sharedDirectory = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ContentRootPath = files.Root });
         builder.Logging.ClearProviders();
@@ -125,7 +147,14 @@ public sealed class RequestLocalizationTests
 
         builder.WebHost.UseTestServer();
         builder.Services.AddJsonGlot<AccountTexts>();
-        builder.Services.AddJsonGlot<FleetErrors>(options => options.ResourcesPath = "Localization/Fleet");
+        if (sharedDirectory)
+        {
+            builder.Services.AddJsonGlot<FleetErrors>();
+        }
+        else
+        {
+            builder.Services.AddJsonGlot<FleetErrors>(options => options.ResourcesPath = "Localization/Fleet");
+        }
 
         var app = builder.Build();
         app.UseRequestLocalization("pt-BR", "en-US");

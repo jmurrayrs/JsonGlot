@@ -1,0 +1,6 @@
+{
+  "UserNotFound": "Benutzer nicht gefunden.",
+  "UserAlreadyExists": "Der Benutzer ist bereits registriert.",
+  "InvalidPassword": "Ungültiges Passwort.",
+  "InvalidEmail": "Die E-Mail-Adresse {0} ist ungültig."
+}

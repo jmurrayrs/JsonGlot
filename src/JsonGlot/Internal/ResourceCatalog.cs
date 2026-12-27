@@ -56,15 +56,8 @@ internal sealed class ResourceCatalog<TResource> : IHostedService where TResourc
 
         try
         {
-            // Only local filenames are used. No request value is interpolated into a path.
-            foreach (var file in Directory.EnumerateFiles(_directory, "*", SearchOption.TopDirectoryOnly))
+            foreach (var (file, culture) in SelectFiles())
             {
-                if (!Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                var culture = Path.GetFileNameWithoutExtension(file);
                 if (result.ContainsKey(culture))
                 {
                     result[culture] = _contract.Empty;
@@ -84,6 +77,37 @@ internal sealed class ResourceCatalog<TResource> : IHostedService where TResourc
         }
 
         return result.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private List<(string File, string Culture)> SelectFiles()
+    {
+        var prefix = typeof(TResource).Name + ".";
+        var named = new List<(string File, string Culture)>();
+        var plain = new List<(string File, string Culture)>();
+
+        // Only local filenames are used. No request value is interpolated into a path.
+        foreach (var file in Directory.EnumerateFiles(_directory, "*", SearchOption.TopDirectoryOnly))
+        {
+            if (!Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var name = Path.GetFileNameWithoutExtension(file);
+            var matchesType = name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+            var culture = matchesType ? name[prefix.Length..] : name;
+
+            // A remaining dot identifies another contract or a malformed filename.
+            if (string.IsNullOrWhiteSpace(culture) || culture.Contains('.'))
+            {
+                continue;
+            }
+
+            (matchesType ? named : plain).Add((file, culture));
+        }
+
+        // Select one convention per type, so a missing translation cannot borrow a plain file.
+        return named.Count > 0 ? named : plain;
     }
 
     private TResource ReadFile(string file, string culture)
