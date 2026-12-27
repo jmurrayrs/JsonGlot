@@ -8,9 +8,13 @@
     <Authors>Julien Nascimento</Authors>
     <Description>Strongly typed JSON localization for ASP.NET Core. Inject a class or record in the request culture, with startup validation and empty resources for invalid translations.</Description>
     <PackageTags>localization;aspnetcore;i18n;json;strongly-typed;dependency-injection</PackageTags>
+    <RepositoryUrl>https://github.com/jmurrayrs/JsonGlot</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/jmurrayrs/JsonGlot</PackageProjectUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageTags>Translation;Localization;ASP.NET Core</PackageTags>
     <DebugType>embedded</DebugType>
     <EmbedAllSources>true</EmbedAllSources>
   </PropertyGroup>
