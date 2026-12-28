@@ -7,25 +7,31 @@
     <Title>JsonGlot</Title>
     <Authors>Julien Nascimento</Authors>
     <Description>Strongly typed JSON localization for ASP.NET Core. Inject a class or record in the request culture, with startup validation and empty resources for invalid translations.</Description>
-    <PackageTags>localization;aspnetcore;i18n;json;strongly-typed;dependency-injection</PackageTags>
+    <PackageTags>Translation;Localization;ASP.NET Core;i18n;json;strongly-typed;dependency-injection</PackageTags>
     <RepositoryUrl>https://github.com/jmurrayrs/JsonGlot</RepositoryUrl>
     <PackageProjectUrl>https://github.com/jmurrayrs/JsonGlot</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageTags>Translation;Localization;ASP.NET Core</PackageTags>
     <DebugType>embedded</DebugType>
     <EmbedAllSources>true</EmbedAllSources>
   </PropertyGroup>
+
   <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' and '$(GITHUB_SERVER_URL)' != '' and '$(GITHUB_REPOSITORY)' != ''">
     <PackageProjectUrl>$(GITHUB_SERVER_URL)/$(GITHUB_REPOSITORY)</PackageProjectUrl>
     <RepositoryUrl>$(PackageProjectUrl)</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
+
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <None Update="icon.png" Pack="true" PackagePath="/" />
+
+    <PackageReference Include="System.Text.Json"
+                      Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
+
+    <None Remove="icon.png" />
+    <None Include="icon.png" Pack="true" PackagePath="/" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
