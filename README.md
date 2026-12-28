@@ -1,26 +1,24 @@
 # JsonGlot
 
-JsonGlot brings strongly typed JSON localization to ASP.NET Core 11. Define a C# class or record, translate its properties in JSON, and inject it to read messages such as `messages.UserNotFound` in the request's UI culture.
+JsonGlot loads JSON translations into C# classes and records. Read a message with `messages.UserNotFound` and use IntelliSense to discover the other messages in the same contract.
 
-The library uses the ASP.NET Core shared framework. It has no third-party runtime dependencies. The source distribution includes a Portuguese guide in `LEIAME.md`.
+Start with the [shared files](#shared-files), then choose **one** implementation for your application.
 
-## Quick start
+| Application                                  | Who selects the language?                                           | How do I get the messages?                            |
+| -------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
+| [ASP.NET Core Web API](#aspnet-core-web-api) | Request localization middleware, for example from `Accept-Language` | Inject the resource into an endpoint or controller.   |
+| [Console](#console)                          | The UI culture of the running process                               | Resolve the resource in a scope for the command.      |
+| [Desktop](#desktop)                          | The UI culture of the application                                   | Resolve the resource when opening a window or dialog. |
 
-To install a published release in a .NET 11 web project, run the following command.
+The examples target .NET 11 and assume your project references JsonGlot. JsonGlot uses the `Microsoft.AspNetCore.App` shared framework. Framework-dependent deployments require the ASP.NET Core 11 runtime, including console and desktop apps.
 
-```sh
-dotnet add package JsonGlot
-```
+## Shared files
 
-To try a local build, copy `JsonGlot.1.0.0.nupkg` into a `packages` directory in your web project and use that directory as the source.
+All three examples use the same C# type and two translation files. Add them to your project once.
 
-```sh
-dotnet add package JsonGlot --version 1.0.0 --source ./packages
-```
+### UserMessages.cs
 
-### 1. Define the resource type
-
-Choose your own name and implement the empty marker interface `ITranslateResource`. Put this type in `UserMessages.cs`.
+Choose a class or record name that fits your application and implement `ITranslateResource`. Each public string property corresponds to a JSON key.
 
 ```csharp
 using JsonGlot;
@@ -36,27 +34,37 @@ public sealed record UserMessages : ITranslateResource
 }
 ```
 
-### 2. Add a JSON file per culture
+### Translation files
 
-Create `Localization/pt-BR.json` under the web project's content root.
+Create a `Localization` directory beside your project file. Use one file per type and culture.
 
-```json
-{
-  "UserNotFound": "Usuário não encontrado.",
-  "InvalidEmail": "O e-mail {0} é inválido."
-}
-```
-
-Create `Localization/en-US.json` in the same directory.
+**Localization/UserMessages.pt-BR.json**
 
 ```json
 {
-  "UserNotFound": "User not found.",
-  "InvalidEmail": "The email address {0} is invalid."
+    "UserNotFound": "Usuário não encontrado.",
+    "InvalidEmail": "O e-mail {0} é inválido."
 }
 ```
 
-To explicitly copy these files during build and publish, include this item group in a web SDK project.
+**Localization/UserMessages.en-US.json**
+
+```json
+{
+    "UserNotFound": "User not found.",
+    "InvalidEmail": "The email address {0} is invalid."
+}
+```
+
+Use `messages.FormatInvalidEmail("abc")` to substitute the value for `{0}`. The attribute checks the format when JsonGlot loads the file.
+
+## ASP.NET Core Web API
+
+**Project type** — ASP.NET Core Minimal API using `Microsoft.NET.Sdk.Web`. The host loads translations from its content root. ASP.NET Core creates a dependency injection scope for each request.
+
+### Web API project file
+
+The Web SDK treats JSON files as content. Add this item group to the `.csproj` to copy translations during build and publish.
 
 ```xml
 <ItemGroup>
@@ -66,11 +74,15 @@ To explicitly copy these files during build and publish, include this item group
 </ItemGroup>
 ```
 
-### 3. Register and inject the concrete type
+### Web API Program.cs
 
-Use the standard localization middleware before code that resolves the resource. Here is a complete minimal `Program.cs`.
+Register the contract on `builder.Services`. Place `UseRequestLocalization` before endpoints or middleware that resolve messages.
 
 ```csharp
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddJsonGlot<UserMessages>();
 
@@ -87,20 +99,122 @@ app.MapGet("/examples/user-not-found", (UserMessages messages) =>
 app.Run();
 ```
 
-With `Accept-Language: en-US`, this example returns HTTP 404 with the following body.
+### Web API request and response
+
+Replace the base URL with your API's address if it uses a different port.
+
+```sh
+curl -i -H "Accept-Language: en-US" http://localhost:5180/examples/user-not-found
+```
+
+The endpoint returns HTTP 404.
 
 ```json
 {
-  "code": "UserNotFound",
-  "message": "User not found."
+    "code": "UserNotFound",
+    "message": "User not found."
 }
 ```
 
-The first culture in this middleware overload is the default. Applications with existing request localization settings can keep their own providers and culture selection. The library reads `CultureInfo.CurrentUICulture` when the concrete resource is first resolved in each scope.
+With `Accept-Language: pt-BR`, the code stays the same and the message becomes `Usuário não encontrado.` In this example, the middleware selects `pt-BR` when no supported culture matches. If your API already configures request localization, keep your existing providers and supported cultures.
 
-## Multiple message classes in one directory
+## Console
 
-Keep users, orders and payments in separate contracts. Each class or record implements `ITranslateResource`. For example, add these two types alongside `UserMessages` from the quick start.
+**Project type** — .NET console application using `Microsoft.NET.Sdk`, without a host. On Windows and Unix, .NET normally derives `CultureInfo.CurrentUICulture` from the user's preferences or the process locale. This example reads that value automatically.
+
+### Console project file
+
+JsonGlot looks under `AppContext.BaseDirectory` when there is no host. Copy the [shared files](#translation-files) to the output directory using a `None` item in the `.csproj`.
+
+```xml
+<ItemGroup>
+  <None Update="Localization/**/*.json"
+        CopyToOutputDirectory="PreserveNewest"
+        CopyToPublishDirectory="PreserveNewest" />
+</ItemGroup>
+```
+
+### Console Program.cs
+
+Create a service collection and a scope for the command. The first lookup loads the translations.
+
+```csharp
+using System;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
+
+var services = new ServiceCollection();
+services.AddJsonGlot<UserMessages>();
+
+using var provider = services.BuildServiceProvider();
+using var scope = provider.CreateScope();
+var messages = scope.ServiceProvider.GetRequiredService<UserMessages>();
+
+Console.WriteLine(CultureInfo.CurrentUICulture.Name);
+Console.WriteLine(messages.UserNotFound);
+```
+
+### Console output
+
+| Current UI culture   | First line | Second line             |
+| -------------------- | ---------- | ----------------------- |
+| Brazilian Portuguese | `pt-BR`    | Usuário não encontrado. |
+| American English     | `en-US`    | User not found.         |
+| European Portuguese  | `pt-PT`    | Empty line              |
+
+The example has no `pt-PT` file. JsonGlot looks up the exact UI culture and leaves the messages empty when it cannot find a match.
+
+## Desktop
+
+**Project type** — Windows Forms on Windows, targeting `net11.0-windows`. This example opens a dialog in the user's current UI language. The application creates a scope for the dialog.
+
+### Windows Forms project file
+
+In a Windows Forms project with `UseWindowsForms` enabled, add this item group to the `.csproj`. It places the JSON files in the `Localization` directory next to the application.
+
+```xml
+<ItemGroup>
+  <None Update="Localization/**/*.json"
+        CopyToOutputDirectory="PreserveNewest"
+        CopyToPublishDirectory="PreserveNewest" />
+</ItemGroup>
+```
+
+### Windows Forms Program.cs
+
+Use the [shared contract and translations](#shared-files) with the Windows Forms entry point.
+
+```csharp
+using System;
+using System.Windows.Forms;
+using Microsoft.Extensions.DependencyInjection;
+
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        Application.EnableVisualStyles();
+
+        var services = new ServiceCollection();
+        services.AddJsonGlot<UserMessages>();
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var messages = scope.ServiceProvider.GetRequiredService<UserMessages>();
+
+        MessageBox.Show(messages.UserNotFound);
+    }
+}
+```
+
+The dialog displays `Usuário não encontrado.` for `pt-BR` or `User not found.` for `en-US`.
+
+In a long-running desktop app, build the service provider once at startup. If the user changes the UI culture, create a new scope, resolve the resource again and refresh the affected controls. Existing labels keep their previous text until the app updates them.
+
+## Multiple message classes
+
+Use a separate contract for each area of the application. The following types work in all three project types alongside `UserMessages`.
 
 ```csharp
 using JsonGlot;
@@ -114,55 +228,66 @@ public sealed class PaymentMessages : ITranslateResource
 }
 ```
 
-Register each type once before `builder.Build()`. All three registrations use the default `Localization` directory.
+### Files for all application types
+
+Each file in `Localization` contains only the properties of its corresponding type. Use the simple type name without its namespace.
+
+| Contract          | Portuguese                   | English                      |
+| ----------------- | ---------------------------- | ---------------------------- |
+| `UserMessages`    | `UserMessages.pt-BR.json`    | `UserMessages.en-US.json`    |
+| `OrderMessages`   | `OrderMessages.pt-BR.json`   | `OrderMessages.en-US.json`   |
+| `PaymentMessages` | `PaymentMessages.pt-BR.json` | `PaymentMessages.en-US.json` |
+
+For example, `Localization/OrderMessages.en-US.json` contains both order messages.
+
+```json
+{
+    "OrderNotFound": "Order not found.",
+    "OrderCancelled": "Order cancelled."
+}
+```
+
+### ASP.NET Core Web API registration
+
+Add these registrations after `AddJsonGlot<UserMessages>()` and before `builder.Build()`.
 
 ```csharp
-builder.Services.AddJsonGlot<UserMessages>();
 builder.Services.AddJsonGlot<OrderMessages>();
 builder.Services.AddJsonGlot<PaymentMessages>();
 ```
 
-Name each file `<TypeName>.<culture>.json`. Use the simple C# type name without its namespace. Each file contains exactly the properties of its own type. If you started with the quick start, rename the two user files and keep their contents.
-
-| Contract | Portuguese | English |
-| --- | --- | --- |
-| `UserMessages` | `UserMessages.pt-BR.json` | `UserMessages.en-US.json` |
-| `OrderMessages` | `OrderMessages.pt-BR.json` | `OrderMessages.en-US.json` |
-| `PaymentMessages` | `PaymentMessages.pt-BR.json` | `PaymentMessages.en-US.json` |
-
-For example, `Localization/OrderMessages.en-US.json` contains these two keys.
-
-```json
-{
-  "OrderNotFound": "Order not found.",
-  "OrderCancelled": "Order cancelled."
-}
-```
-
-Inject the concrete types together after `UseRequestLocalization`. The sample API exposes this endpoint.
+An endpoint can receive all three contracts in the same request. Add this route before `app.Run()`.
 
 ```csharp
 app.MapGet("/examples/segmented-messages", (
     UserMessages users, OrderMessages orders, PaymentMessages payments) => Results.Ok(new
 {
-    Culture = CultureInfo.CurrentUICulture.Name,
+    Culture = System.Globalization.CultureInfo.CurrentUICulture.Name,
     users.UserNotFound,
     orders.OrderNotFound,
     payments.PaymentRejected
 }));
 ```
 
-Import `System.Globalization` in `Program.cs` for `CultureInfo`.
+### Console and desktop registration
 
-### How JsonGlot selects files
+Add these registrations after `AddJsonGlot<UserMessages>()` and before `services.BuildServiceProvider()`.
 
-- At startup, JsonGlot checks each type independently. If it finds at least one `OrderMessages.<culture>.json`, it uses only that pattern for `OrderMessages` in every culture. Filename matching is case-insensitive. JSON keys remain case-sensitive.
-- If the type has no named files, it can still use plain files such as `pt-BR.json`. A different type's named files do not change this choice.
-- A missing or invalid named file leaves every message for that type and culture empty. JsonGlot never fills gaps from a plain file or another language. Other types can use the same property names without sharing values.
+```csharp
+services.AddJsonGlot<OrderMessages>();
+services.AddJsonGlot<PaymentMessages>();
+```
+
+Resolve the additional types in the same scope as `UserMessages`.
+
+```csharp
+var orders = scope.ServiceProvider.GetRequiredService<OrderMessages>();
+var payments = scope.ServiceProvider.GetRequiredService<PaymentMessages>();
+```
 
 ### Separate directories
 
-Set `ResourcesPath` to keep a contract in its own directory. This also separates types that have the same simple name in different namespaces. The same filename rules apply, and the loader scans only the top level of the selected directory.
+Set `ResourcesPath` to keep a contract in its own directory. This also separates types with the same name in different namespaces. For example, a `VehicleErrors` contract can use `Localization/Vehicles/en-US.json`.
 
 ```csharp
 using JsonGlot;
@@ -173,77 +298,85 @@ public sealed class VehicleErrors : ITranslateResource
 }
 ```
 
-Register the additional type before `builder.Build()`.
+**ASP.NET Core Web API** — register the type before `builder.Build()`.
 
 ```csharp
 builder.Services.AddJsonGlot<VehicleErrors>(options =>
-{
-    options.ResourcesPath = "Localization/Vehicles";
-});
+    options.ResourcesPath = "Localization/Vehicles");
 ```
 
-A file such as `Localization/Vehicles/en-US.json` should contain only the keys for `VehicleErrors`. Inject each concrete type into a controller, endpoint or scoped service. The marker interface is only a generic constraint.
+**Console and desktop** — register the type before `services.BuildServiceProvider()`.
 
-## Validation and lifetime
+```csharp
+services.AddJsonGlot<VehicleErrors>(options =>
+    options.ResourcesPath = "Localization/Vehicles");
+```
 
-| Situation | Result |
-| --- | --- |
-| All keys and values are valid | The typed object for that culture is returned. |
+## File selection and validation
+
+JsonGlot checks the top level of each configured directory. It chooses a naming convention for each type independently.
+
+- If any file matches `OrderMessages.<culture>.json`, JsonGlot uses only that pattern for `OrderMessages` in every culture.
+- If the type has no named files, JsonGlot reads plain files such as `pt-BR.json`. Named files for other types do not affect that choice.
+- File names are case-insensitive. JSON keys must match the property names exactly.
+
+| Situation                                                   | Result                                                    |
+| ----------------------------------------------------------- | --------------------------------------------------------- |
+| All keys and values are valid                               | The resource contains the translated strings.             |
 | Missing file, unreadable file, malformed JSON or wrong root | All messages for that type and culture are empty strings. |
-| Missing, extra, duplicate or incorrectly cased JSON key | The entire file is rejected. |
-| Null, blank or non-string value | The entire file is rejected. |
-| Invalid composite format on an annotated property | The entire file is rejected. |
-| Client asks for an unsupported culture | The host's request localization middleware chooses the culture. |
-| Invalid C# contract or duplicate registration | Registration fails with a configuration error. |
+| Missing, extra, duplicate or incorrectly cased key          | JsonGlot rejects the entire file.                         |
+| Null, blank or non-string value                             | JsonGlot rejects the entire file.                         |
+| Invalid composite format on an annotated property           | JsonGlot rejects the entire file.                         |
+| Invalid C# contract or duplicate registration               | Registration fails with a configuration error.            |
 
-Rejected files produce a warning through `ILogger`. Other types and cultures continue working. A missing culture returns an empty object even when another language is available. A valid HTTP error code or stable application error identifier helps clients handle this case.
+JsonGlot logs a warning through `ILogger` for a rejected file. Other types and cultures continue working. A missing translation stays empty, even if another language is available.
 
-- Use a concrete type with at least one public string property. Use `init`, a private setter or a positional record. All keys are required, including properties without the C# `required` modifier. Avoid renamed properties, custom converters and mutable state.
-- Resource constructors must accept empty strings. Use simple data-only contracts. Helper methods are fine.
-- `[FormatArguments(1)]` checks composite formatting syntax and the minimum number of arguments. The count equals the highest index plus one. Repeating or reordering placeholders is valid. The check does not enforce how many times each placeholder appears, or validate argument types.
-- Files are loaded at host startup. The first lookup also initializes the catalog when used without a running host. Restart the application to pick up changes. Lookups use a case-insensitive culture name and never derive a filesystem path from a request.
-- Each type is registered as scoped. Read-only instances are cached per culture and may be shared across requests. Never mutate them or capture a scoped resource in a singleton.
-- The library uses reflection and System.Text.Json metadata. This distribution targets the regular ASP.NET Core runtime. Native AOT and trimming have not been validated.
+### Contract rules and lifetime
 
-## Build from source
+- Use a concrete class or record with at least one public string property. Use `init`, a private setter or a positional record. Every key is required. Constructors must accept empty strings.
+- `[FormatArguments(1)]` checks composite format syntax and the minimum number of arguments. The highest placeholder index plus one determines that number. Repeated and reordered placeholders are valid.
+- A running host loads files at startup. Without a host, the first lookup loads them. Restart the application after editing a file.
+- JsonGlot reads `CultureInfo.CurrentUICulture` the first time it resolves each type in a scope. Instances are cached per culture and may be shared across scopes. Keep them immutable and avoid capturing scoped resources in singletons.
+- JsonGlot uses reflection and `System.Text.Json` metadata. Native AOT and trimming have not been validated.
 
-Run the following commands at the solution root with the .NET 11 SDK installed.
+## Run the tests and the ASP.NET Core sample
+
+The repository includes a Web API in `samples/JsonGlot.Api`. Run these commands from the solution root with the .NET 11 SDK.
 
 ```sh
 dotnet restore
 dotnet build -c Release --no-restore
 dotnet run --project tests/JsonGlot.Tests -c Release --no-build
-dotnet pack src/JsonGlot -c Release --no-build --output artifacts
 dotnet run --project samples/JsonGlot.Api -c Release --no-build
 ```
 
 The test project uses xUnit v3 and Microsoft.Testing.Platform. It also supports `dotnet test -c Release`.
 
-### Test the sample API
+### Check the sample Web API
 
-Leave the sample running and run this command from the solution root in a second terminal.
+Leave the API running. From a second terminal at the solution root, run the HTTP checks.
 
 ```sh
 dotnet run --file samples/TestSegmentedMessages.cs
 ```
 
-The test calls `GET /examples/segmented-messages` with `pt-BR`, `en-US`, `es-ES` and `de-DE`. It checks the response culture and all three messages, and exits with an error on any mismatch. The default URL is `http://localhost:5180`. To use another port, append `-- http://localhost:5200` to the command.
+The test checks the culture and all three messages for `pt-BR`, `en-US`, `es-ES` and `de-DE`. The default URL is `http://localhost:5180`. For a different port, append `-- http://localhost:5200`.
 
-For a manual check, open `samples/JsonGlot.Api/JsonGlot.Api.http` or run the following request.
+For a manual check, use `samples/JsonGlot.Api/JsonGlot.Api.http` or send this request.
 
 ```sh
 curl -H "Accept-Language: en-US" http://localhost:5180/examples/segmented-messages
 ```
 
-The API returns HTTP 200 with this body.
+The Web API returns HTTP 200 with this body.
 
 ```json
 {
-  "culture": "en-US",
-  "userNotFound": "User not found.",
-  "orderNotFound": "Order not found.",
-  "paymentRejected": "Payment declined."
+    "culture": "en-US",
+    "userNotFound": "User not found.",
+    "orderNotFound": "Order not found.",
+    "paymentRejected": "Payment declined."
 }
 ```
 
-To test isolation, remove `OrderCancelled` from `Localization/OrderMessages.en-US.json` in the sample and restart the API. Repeat the request. Only `orderNotFound` becomes empty. Restore the key and restart the API before rerunning the automated test.
+To test isolation, remove `OrderCancelled` from the sample's `Localization/OrderMessages.en-US.json` and restart the API. Repeat the request. Only `orderNotFound` becomes empty. Restore the key and restart the API before rerunning the automated check.
