@@ -1,8 +1,25 @@
 # JsonGlot
 
-JsonGlot loads JSON translations into C# classes and records. Read a message with `messages.UserNotFound` and use IntelliSense to discover the other messages in the same contract.
+JsonGlot is a library that allows developers to define message contracts using C# classes or records while storing their respective translations in JSON files.
 
-Start with the [shared files](#shared-files), then choose **one** implementation for your application.
+The library leverages built-in .NET features such as Reflection, System.Text.Json, Dependency Injection, and Globalization.
+
+## Release Versions
+
+- **1.1.0** — Extended framework compatibility to .NET 8, .NET 9, .NET 10, and .NET 11.
+
+## Release Notes
+
+### Version 1.1.0
+
+- **Multi-targeting support** — Expanded compatibility with earlier versions of .NET, allowing developers to integrate JsonGlot into existing applications without upgrading their target framework.
+- **Backward compatibility** — Preserved the existing public API, resource contracts, and dependency injection configuration.
+
+### Version 1.0.0
+
+- Initial release of JsonGlot for .NET 11, providing strongly typed JSON localization for ASP.NET Core, console, and desktop applications.
+
+### Documentation Guide
 
 | Application                                  | Who selects the language?                                           | How do I get the messages?                            |
 | -------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
