@@ -116,7 +116,49 @@ The endpoint returns HTTP 404.
 }
 ```
 
-With `Accept-Language: pt-BR`, the code stays the same and the message becomes `Usuário não encontrado.` In this example, the middleware selects `pt-BR` when no supported culture matches. If your API already configures request localization, keep your existing providers and supported cultures.
+With `Accept-Language: pt-BR`, the code stays the same and the message becomes `Usuário não encontrado.`
+
+### What happens without Accept-Language?
+
+Try the same request without a language header.
+
+```sh
+curl -i http://localhost:5180/examples/user-not-found
+```
+
+By default, ASP.NET Core checks the query string, the localization cookie and then the `Accept-Language` header. If none of them selects a supported culture, the middleware uses its default. JsonGlot reads the resulting `CultureInfo.CurrentUICulture`.
+
+In the example above, `app.UseRequestLocalization("pt-BR", "en-US")` sets the **first culture** (`pt-BR`) as the default. Even when the server uses `en-US`, this request returns HTTP 404 with the following body.
+
+```json
+{
+    "code": "UserNotFound",
+    "message": "Usuário não encontrado."
+}
+```
+
+### Use the server's UI culture as the default
+
+To follow the server's language when the request provides no match, **replace** the `app.UseRequestLocalization("pt-BR", "en-US");` line in the Web API example with the following block.
+
+```csharp
+app.UseRequestLocalization(options =>
+{
+    var supportedCultures = new[] { "pt-BR", "en-US" };
+    options.AddSupportedCultures(supportedCultures);
+    options.AddSupportedUICultures(supportedCultures);
+});
+```
+
+This leaves `DefaultRequestCulture` at its initial value. For messages, that is the server process's UI culture at startup, normally inherited from the operating system or container. The API cannot determine the language of the client's device unless the client sends that information.
+
+| Server UI culture | Request with no language preference | Request with `Accept-Language: en-US` |
+| ----------------- | ----------------------------------- | ------------------------------------- |
+| `pt-BR`           | Usuário não encontrado.             | User not found.                       |
+| `en-US`           | User not found.                     | User not found.                       |
+| `pt-PT`           | Empty message                       | User not found.                       |
+
+The example has no file for `pt-PT`. If the server's UI culture has no matching translation file, JsonGlot returns empty strings for that contract.
 
 ## Console
 
