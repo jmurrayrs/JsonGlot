@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using JsonGlot;
 using JsonGlot.Internal;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +10,43 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <summary>Registers strongly typed JSON resources in the dependency injection container.</summary>
 public static class JsonGlotServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers concrete classes and records that implement <see cref="ITranslateResource"/>
+    /// in loaded assemblies and referenced libraries deployed with the application.
+    /// </summary>
+    /// <remarks>
+    /// Register resources that need a custom directory first. Discovery skips existing
+    /// unkeyed registrations and can be repeated before building the service provider.
+    /// </remarks>
+    /// <param name="services">The application's service collection.</param>
+    /// <returns>The supplied service collection.</returns>
+    /// <exception cref="InvalidOperationException">A discovered contract is invalid.</exception>
+    public static IServiceCollection AddJsonGlot(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var registered = services.Where(descriptor => !descriptor.IsKeyedService)
+            .Select(descriptor => descriptor.ServiceType)
+            .ToHashSet();
+        var path = new JsonGlotOptions().ResourcesPath;
+        var register = typeof(JsonGlotServiceCollectionExtensions)
+            .GetMethod(nameof(RegisterResource), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        foreach (var type in ResourceDiscovery.FindContracts())
+        {
+            if (!registered.Add(type))
+            {
+                continue;
+            }
+
+            // A typed delegate propagates contract validation errors without a reflection wrapper.
+            var add = register.MakeGenericMethod(type).CreateDelegate<Action<IServiceCollection, string>>();
+            add(services, path);
+        }
+
+        return services;
+    }
+
     /// <summary>
     /// Loads one resource type at host startup and resolves it in the current UI
     /// culture on the first request for that type within each service scope.
@@ -39,7 +77,13 @@ public static class JsonGlotServiceCollectionExtensions
         configure?.Invoke(options);
         ArgumentException.ThrowIfNullOrWhiteSpace(options.ResourcesPath);
 
-        var path = options.ResourcesPath;
+        RegisterResource<TResource>(services, options.ResourcesPath);
+        return services;
+    }
+
+    private static void RegisterResource<TResource>(IServiceCollection services, string path)
+        where TResource : class, ITranslateResource
+    {
         var contract = new ResourceContract<TResource>();
 
         services.AddLogging();
@@ -53,7 +97,5 @@ public static class JsonGlotServiceCollectionExtensions
         services.AddHostedService(provider => provider.GetRequiredService<ResourceCatalog<TResource>>());
         services.AddScoped(provider =>
             provider.GetRequiredService<ResourceCatalog<TResource>>().Resolve(CultureInfo.CurrentUICulture));
-
-        return services;
     }
 }

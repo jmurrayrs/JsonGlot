@@ -51,7 +51,7 @@ internal sealed class ResourceFiles : IDisposable
         return services.BuildServiceProvider(validateScopes: true);
     }
 
-    public static TResource Resolve<TResource>(ServiceProvider services, string culture)
+    public static TResource Resolve<TResource>(IServiceProvider services, string culture)
         where TResource : class, ITranslateResource
     {
         var previous = CultureInfo.CurrentUICulture;

@@ -17,13 +17,12 @@ if (cultures is not { Length: > 0 })
     throw new InvalidOperationException("Configure at least one supported culture.");
 }
 
-builder.Services.AddJsonGlot<UserMessages>();
-builder.Services.AddJsonGlot<OrderMessages>();
-builder.Services.AddJsonGlot<PaymentMessages>();
+// Register custom paths first so discovery preserves them.
 builder.Services.AddJsonGlot<VehicleErrors>(options =>
 {
     options.ResourcesPath = "Localization/Vehicles";
 });
+builder.Services.AddJsonGlot();
 
 var app = builder.Build();
 

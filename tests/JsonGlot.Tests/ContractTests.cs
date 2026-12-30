@@ -153,18 +153,17 @@ public sealed class ContractTests
     public void RejectsTypesWithoutSupportedPropertiesDuringRegistration()
     {
         var services = new ServiceCollection();
-        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<NoProperties>());
-        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<NonString>());
-        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<Mutable>());
+        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<NoProperties<int>>());
+        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<NonString<int>>());
+        Assert.Throws<InvalidOperationException>(() => services.AddJsonGlot<Mutable<string>>());
     }
 
     [Fact]
     public void ResourceRegistrationRequiresTheMarkerInterface()
     {
-        var registration = typeof(JsonGlotServiceCollectionExtensions)
-            .GetMethod(nameof(JsonGlotServiceCollectionExtensions.AddJsonGlot));
-
-        Assert.NotNull(registration);
+        var registration = Assert.Single(typeof(JsonGlotServiceCollectionExtensions).GetMethods(),
+            method => method.Name == nameof(JsonGlotServiceCollectionExtensions.AddJsonGlot) &&
+                      method.IsGenericMethodDefinition);
         var typeParameter = Assert.Single(registration.GetGenericArguments());
         Assert.Contains(typeof(ITranslateResource), typeParameter.GetGenericParameterConstraints());
     }
@@ -180,11 +179,12 @@ public sealed class ContractTests
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(ITranslateResource));
     }
 
-    private sealed class NoProperties : ITranslateResource { }
-    private sealed record NonString(int Value) : ITranslateResource;
+    // Keep intentionally invalid contracts open until the test explicitly closes them.
+    private sealed class NoProperties<T> : ITranslateResource { }
+    private sealed record NonString<T>(T Value) : ITranslateResource;
 
-    private sealed class Mutable : ITranslateResource
+    private sealed class Mutable<T> : ITranslateResource
     {
-        public string Message { get; set; } = string.Empty;
+        public required T Message { get; set; }
     }
 }

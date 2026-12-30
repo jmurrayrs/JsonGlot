@@ -3,7 +3,7 @@
     <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <IsPackable>true</IsPackable>
     <PackageId>JsonGlot</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Title>JsonGlot</Title>
     <Authors>Julien Nascimento</Authors>
     <Description>Strongly typed JSON localization for ASP.NET Core. Inject a class or record in the request culture, with startup validation and empty resources for invalid translations.</Description>

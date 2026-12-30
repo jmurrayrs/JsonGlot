@@ -1,14 +1,27 @@
+# ⭐ Enjoying JsonGlot? Show your support by giving us a star on GitHub!
+
 # JsonGlot
 
 JsonGlot is a library that allows developers to define message contracts using C# classes or records while storing their respective translations in JSON files.
 
 The library leverages built-in .NET features such as Reflection, System.Text.Json, Dependency Injection, and Globalization.
 
-## Release Versions
+# Release Versions
 
+- **1.2.0** — Introduced automatic discovery and registration of translation resources.
 - **1.1.0** — Extended framework compatibility to .NET 8, .NET 9, .NET 10, and .NET 11.
+- **1.0.0** — Initial release of JsonGlot.
 
 ## Release Notes
+
+### Version 1.2.0
+
+- **Automatic resource discovery** — Introduced the parameterless `AddJsonGlot()` extension method, which automatically discovers and registers classes and records implementing `ITranslateResource`.
+- **Assembly scanning** — Added support for discovering translation resources across multiple application assemblies, including referenced class libraries.
+- **Simplified dependency injection** — Eliminated the need to register each translation resource individually, reducing boilerplate code in large applications.
+- **Hybrid registration** — Enabled automatic and explicit registration to coexist, allowing developers to customize individual resources while automatically registering the remaining ones.
+- **Duplicate registration prevention** — Automatic discovery skips previously registered resources, preserving existing configurations.
+- **Backward compatibility** — Preserved the existing `AddJsonGlot<TResource>()` extension method and all previously supported configurations.
 
 ### Version 1.1.0
 
@@ -93,7 +106,7 @@ The Web SDK treats JSON files as content. Add this item group to the `.csproj` t
 
 ### Web API Program.cs
 
-Register the contract on `builder.Services`. Place `UseRequestLocalization` before endpoints or middleware that resolve messages.
+Register the contract on `builder.Services`. For multiple contracts, you can [register all message types automatically](#automatic-registration) with `builder.Services.AddJsonGlot()`. Place `UseRequestLocalization` before endpoints or middleware that resolve messages.
 
 ```csharp
 using Microsoft.AspNetCore.Builder;
@@ -306,14 +319,27 @@ For example, `Localization/OrderMessages.en-US.json` contains both order message
 }
 ```
 
-### ASP.NET Core Web API registration
+### Automatic registration
 
-Add these registrations after `AddJsonGlot<UserMessages>()` and before `builder.Build()`.
+Replace the individual `AddJsonGlot<TResource>()` calls with one call before building the service provider.
+
+**ASP.NET Core Web API**
 
 ```csharp
-builder.Services.AddJsonGlot<OrderMessages>();
-builder.Services.AddJsonGlot<PaymentMessages>();
+builder.Services.AddJsonGlot();
 ```
+
+**Console and desktop**
+
+```csharp
+services.AddJsonGlot();
+```
+
+JsonGlot discovers concrete classes and records that implement `ITranslateResource`, including internal types. It checks loaded assemblies and referenced libraries that the .NET host lists in the application directory. It skips abstract types, open generics, and value types. Each discovered contract uses the same validation, scoped lifetime, and `Localization` directory as an explicit registration.
+
+Discovery runs at registration time. If you load a plugin later, call `AddJsonGlot()` again before building the provider. Existing unkeyed registrations are preserved. To register only selected contracts, keep the generic calls.
+
+### ASP.NET Core Web API usage
 
 An endpoint can receive all three contracts in the same request. Add this route before `app.Run()`.
 
@@ -328,14 +354,7 @@ app.MapGet("/examples/segmented-messages", (
 }));
 ```
 
-### Console and desktop registration
-
-Add these registrations after `AddJsonGlot<UserMessages>()` and before `services.BuildServiceProvider()`.
-
-```csharp
-services.AddJsonGlot<OrderMessages>();
-services.AddJsonGlot<PaymentMessages>();
-```
+### Console and desktop usage
 
 Resolve the additional types in the same scope as `UserMessages`.
 
@@ -346,7 +365,7 @@ var payments = scope.ServiceProvider.GetRequiredService<PaymentMessages>();
 
 ### Separate directories
 
-Set `ResourcesPath` to keep a contract in its own directory. This also separates types with the same name in different namespaces. For example, a `VehicleErrors` contract can use `Localization/Vehicles/en-US.json`.
+Register contracts that need a custom directory **before** calling `AddJsonGlot()`. For example, set `ResourcesPath` so `VehicleErrors` uses `Localization/Vehicles/en-US.json` while all other contracts use `Localization`. Separate directories also allow types with the same name in different namespaces.
 
 ```csharp
 using JsonGlot;
@@ -362,6 +381,7 @@ public sealed class VehicleErrors : ITranslateResource
 ```csharp
 builder.Services.AddJsonGlot<VehicleErrors>(options =>
     options.ResourcesPath = "Localization/Vehicles");
+builder.Services.AddJsonGlot();
 ```
 
 **Console and desktop** — register the type before `services.BuildServiceProvider()`.
@@ -369,6 +389,7 @@ builder.Services.AddJsonGlot<VehicleErrors>(options =>
 ```csharp
 services.AddJsonGlot<VehicleErrors>(options =>
     options.ResourcesPath = "Localization/Vehicles");
+services.AddJsonGlot();
 ```
 
 ## File selection and validation
@@ -386,7 +407,7 @@ JsonGlot checks the top level of each configured directory. It chooses a naming 
 | Missing, extra, duplicate or incorrectly cased key          | JsonGlot rejects the entire file.                         |
 | Null, blank or non-string value                             | JsonGlot rejects the entire file.                         |
 | Invalid composite format on an annotated property           | JsonGlot rejects the entire file.                         |
-| Invalid C# contract or duplicate registration               | Registration fails with a configuration error.            |
+| Invalid C# contract or duplicate explicit registration      | Registration fails with a configuration error.            |
 
 JsonGlot logs a warning through `ILogger` for a rejected file. Other types and cultures continue working. A missing translation stays empty, even if another language is available.
 
